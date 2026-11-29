@@ -1,126 +1,116 @@
-# Yara-Finder
-A simple tool to yara match the file against various yara rules to find the indicators of suspicion.
+# yardstick
 
-<img src="https://travis-ci.org/uppusaikiran/yara-finder.svg?branch=master">
+**Measure your YARA rules.** Lint them, test them against known-clean and known-malicious
+samples, find the slow ones, and fail the build before a noisy rule reaches production.
 
+```console
+$ yardstick lint rules/
+error   YS002  rules/dropper.yar:2 demo_dropper  rule name 'demo_dropper' defined 2 times (…)
+error   YS006  rules/legacy.yar:12 always  condition is always true
+warning YS003  rules/legacy.yar:2 too_broad  missing meta: description, author
+warning YS004  rules/legacy.yar:2 too_broad  $a is 2 bytes: short atoms slow scanning
+warning YS005  rules/legacy.yar:2 too_broad  $r uses unbounded .* (prefer .{0,N})
+warning YS008  rules/legacy.yar  compiler: string "$h" may slow down scanning
 
-# Usage:
+4 rules in 2 files · 2 errors · 6 warnings
 
-### Clone the Repo and install and run the command `pip install -r requirements.txt`
-
-```
-admin@cuckoo /tmp % git clone git@github.com:uppusaikiran/yara-finder.git
-Cloning into 'yara-finder'...
-remote: Counting objects: 577, done.
-remote: Compressing objects: 100% (533/533), done.
-remote: Total 577 (delta 46), reused 567 (delta 36), pack-reused 0
-Receiving objects: 100% (577/577), 1.43 MiB | 580.00 KiB/s, done.
-Resolving deltas: 100% (46/46), done.
-Checking connectivity... done.
-admin@cuckoo /tmp % cd yara-finder
-admin@cuckoo /tmp/yara-finder
- % pip install -r requirements.txt
-
-```
-### To the Run the program
-
-```
-admin@cuckoo /tmp/yara-finder
- % python app.py
-Compiling rules from /tmp/yara-finder/rules
- * Running on http://0.0.0.0:7777/ (Press CTRL+C to quit)
-
+$ yardstick test rules/ --good clean/ --bad malicious/
+clean samples: 1 · malicious samples: 2
+coverage: 100% of malicious samples detected
+  FALSE POSITIVE  too_broad: 1 clean files (e.g. clean/readme.txt)
+  FALSE POSITIVE  always: 1 clean files (e.g. clean/readme.txt)
+2 false positives (allowed: 0)
 ```
 
-#### Here the App will be listening.Now we can submit the files to get the yara_matches.
+## Why
 
-```
-admin@cuckoo /tmp/yara-finder/tests
- %  curl  -X POST -F file=@test.pdf http://0.0.0.0:7777/yara
-{
-  "match": [
-    "domain",
-    "Big_Numbers1",
-    "multiple_versions",
-    "url",
-    "contentis_base64",
-    "multiple_versions",
-    "Big_Numbers1"
-  ],
-  "status": "success"
-}
+Detection engineers ship YARA rules like code, but rarely test them like code. A rule that
+compiles can still match every PDF in the company, take seconds per file, or never fire at all.
+`yardstick` answers the questions a reviewer asks: *Is it valid? Is it precise? Does it catch
+anything? Is it fast?*
 
-```
-### use case for malicious sample
+## Commands
 
-```
-curl  -X POST -F file=@e336f967802da8342f724d56dadb1e54200840f681927ba6b3d0a5a1dab3e3c2 http://0.0.0.0:7777/yara
-{
-  "match": [
-    "domain",
-    "anti_dbg",
-    "win_mutex",
-    "win_registry",
-    "win_files_operation",
-    "VC8_Microsoft_Corporation",
-    "Microsoft_Visual_Cpp_8",
-    "IsPE32",
-    "IsWindowsGUI",
-    "HasDebugData",
-    "HasRichSignature",
-    "Advapi_Hash_API",
-    "BASE64_table",
-    "maldoc_find_kernel32_base_method_1",
-    "VC8_Microsoft_Corporation",
-    "Microsoft_Visual_Cpp_8",
-    "anti_dbg",
-    "win_mutex",
-    "win_registry",
-    "win_files_operation",
-    "IsPE32",
-    "IsWindowsGUI",
-    "HasDebugData",
-    "HasRichSignature",
-    "System_Tools",
-    "Dropper_Strings",
-    "Misc_Suspicious_Strings",
-    "contentis_base64",
-    "maldoc_find_kernel32_base_method_1",
-    "Advapi_Hash_API",
-    "BASE64_table"
-  ],
-  "status": "success"
-}
+| Command | What it answers | Exit code |
+|---|---|---|
+| `yardstick lint RULES…` | Is every rule valid, unique, documented and efficient? | 1 on errors (`--strict`: on warnings too) |
+| `yardstick test RULES… --good DIR --bad DIR` | False positives on clean files, detections and coverage on malicious ones, rules that never fire | 1 if false positives exceed `--max-fp` (default 0) |
+| `yardstick bench RULES… --corpus DIR` | Each rule compiled **alone** and timed over the corpus, slowest first (ms per MB) | 0 |
+| `yardstick scan RULES… --target DIR` | Plain matching, file → rules | 0 |
+
+Every command takes files or folders (`.yar`, `.yara`, `.rule`, `.rules`) and `--json`.
+
+## Lint checks
+
+| Code | Level | Check |
+|---|---|---|
+| YS001 | error | File does not compile (message from libyara) |
+| YS002 | error | Same rule name defined more than once across the set |
+| YS003 | warning | Missing required meta (default `description`, `author`; set with `--require-meta`) |
+| YS004 | warning | Text string under 4 bytes, or hex string with under 4 fixed bytes (poor atoms, slow) |
+| YS005 | warning | Regex with unbounded `.*` |
+| YS006 | error / warning | Condition always true / no strings and no file or module checks |
+| YS007 | warning | Hex string that is mostly wildcards and jumps |
+| YS008 | warning | Performance warnings reported by the YARA compiler itself |
+
+Skip codes you accept with `--ignore YS003,YS004`.
+
+## In CI
+
+```yaml
+- run: pip install "yardstick-yara @ git+https://github.com/uppusaikiran/yardstick"
+- run: yardstick lint rules/ --strict
+- run: yardstick test rules/ --good corpus/clean --bad corpus/malicious --max-fp 0
 ```
 
-## Docker Usage:
-```
-docker pull uppusaikiran/yara-finder
-docker run -p 7777:7777 --rm -it yara-finder
-admin@cuckoo /tmp/yara-finder/tests
- %  curl  -X POST -F file=@test.pdf http://0.0.0.0:7777/yara
-{
-  "match": [
-    "domain",
-    "Big_Numbers1",
-    "multiple_versions",
-    "url",
-    "contentis_base64",
-    "multiple_versions",
-    "Big_Numbers1"
-  ],
-  "status": "success"
-}
+Keep sample corpora out of the repository (and out of any public CI logs). Mount them from
+private storage.
+
+## As a library
+
+```python
+from yardstick import load
+from yardstick.lint import lint
+from yardstick.evaluate import measure
+
+rules = load(["rules/"])
+for issue in lint(rules):
+    print(issue.code, issue.where, issue.message)
+
+report = measure(rules, good=["corpus/clean"], bad=["corpus/malicious"])
+print(report.coverage, [r.name for r in report.noisy])
 ```
 
-## Features:
+## How it works
 
-* Easy to Deploy and simple to use.
-* Ability to extend the yara rules with custom and third-party rules simply adding them in the rules folder.
-* Uses multiple layered scanning for finding yara matches including zip file extraction,applying yara on internal files as well.
-* Frequent Yara-rules updation to the repo.
+```
+src/yardstick/
+├── ruleset.py   discover files · compile each with libyara · parse each rule with plyara
+├── lint.py      static checks with stable codes
+├── evaluate.py  scan corpora · false positives / detections / coverage · per-rule benchmark
+├── corpus.py    walk sample folders (size-capped, symlinks skipped, nothing executed)
+└── cli.py       lint · test · bench · scan
+```
 
+Benchmarks rebuild each rule as standalone source (keeping its file's `import`s), so one slow
+rule can't hide behind the rest of the set. Rules that depend on other rules are reported as skipped.
 
-## Credits
+## Develop
 
-* Built on yara_scan written by @tylerha97
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest && ruff check .
+```
+
+Tests use a small rule set with deliberate mistakes and synthetic sample folders created on the fly.
+
+## History
+
+Version 1 (2018) was `yara-finder`, a Flask upload page that matched files against a bundled
+copy of community rules. Version 2 is a rewrite focused on rule quality, and it no longer
+bundles third-party rules (bring your own, under their licenses).
+
+## License
+
+MIT

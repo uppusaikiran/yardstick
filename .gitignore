@@ -1,41 +1,13 @@
-# Temporary and binary files
-*~
+__pycache__/
 *.py[cod]
-*.so
-*.cfg
-!setup.cfg
-*.orig
-*.log
-*.pot
-__pycache__/*
-.cache/*
-.*.swp
-
-# Project files
-.ropeproject
-.project
-.pydevproject
-.settings
-.idea
-
-# Package files
-*.egg
-*.eggs/
-.installed.cfg
-*.egg-info
-
-# Unittest and coverage
-htmlcov/*
-.coverage
-.tox
-junit.xml
-coverage.xml
-
-# Build and docs folder/files
-build/*
-dist/*
-sdist/*
-docs/api/*
-docs/_build/*
-cover/*
-MANIFEST
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+# sample corpora never belong in git
+samples/
+corpus/
