@@ -10,7 +10,7 @@ from typing import Any
 
 import yara
 
-from yardstick import corpus
+from yardstick import corpus, unpack
 from yardstick.ruleset import Ruleset
 
 
@@ -54,25 +54,43 @@ class CorpusReport:
         }
 
 
-def scan(rules: yara.Rules, targets: list[Path] | list[str]) -> dict[str, list[str]]:
-    """file → names of matching rules."""
-    hits: dict[str, list[str]] = {}
+def scan_detailed(
+    rules: yara.Rules, targets: list[Path] | list[str], deep: bool = True
+) -> dict[str, list[dict[str, str]]]:
+    """file → [{rule, where}], where is "file" or a location inside it (zip:…, rar:…, vba:…)."""
+    hits: dict[str, list[dict[str, str]]] = {}
     for f in corpus.files(targets):
+        found: set[tuple[str, str]] = set()
         try:
-            matches = rules.match(str(f), timeout=60)
+            found |= {(m.rule, "file") for m in rules.match(str(f), timeout=60)}
         except yara.Error:
             continue
-        hits[str(f)] = sorted({m.rule for m in matches})
+        if deep:
+            for where, data in unpack.expand(f):
+                try:
+                    found |= {(m.rule, where) for m in rules.match(data=data, timeout=60)}
+                except yara.Error:
+                    continue
+        hits[str(f)] = [{"rule": r, "where": w} for r, w in sorted(found)]
     return hits
 
 
-def measure(rs: Ruleset, good: list[Path], bad: list[Path]) -> CorpusReport:
+def scan(
+    rules: yara.Rules, targets: list[Path] | list[str], deep: bool = True
+) -> dict[str, list[str]]:
+    """file → names of matching rules (anywhere in the file, including inside containers)."""
+    return {
+        f: sorted({m["rule"] for m in ms}) for f, ms in scan_detailed(rules, targets, deep).items()
+    }
+
+
+def measure(rs: Ruleset, good: list[Path], bad: list[Path], deep: bool = True) -> CorpusReport:
     rules = rs.compile()
     stats: dict[str, RuleStats] = {
         r.name: RuleStats(r.name) for r in rs.rules if r.file in rs.compiled_files
     }
-    good_hits = scan(rules, good) if good else {}
-    bad_hits = scan(rules, bad) if bad else {}
+    good_hits = scan(rules, good, deep) if good else {}
+    bad_hits = scan(rules, bad, deep) if bad else {}
     for f, names in good_hits.items():
         for n in names:
             stats.setdefault(n, RuleStats(n)).false_positives.append(f)

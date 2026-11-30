@@ -36,9 +36,27 @@ anything? Is it fast?*
 | `yardstick lint RULES…` | Is every rule valid, unique, documented and efficient? | 1 on errors (`--strict`: on warnings too) |
 | `yardstick test RULES… --good DIR --bad DIR` | False positives on clean files, detections and coverage on malicious ones, rules that never fire | 1 if false positives exceed `--max-fp` (default 0) |
 | `yardstick bench RULES… --corpus DIR` | Each rule compiled **alone** and timed over the corpus, slowest first (ms per MB) | 0 |
-| `yardstick scan RULES… --target DIR` | Plain matching, file → rules | 0 |
+| `yardstick scan RULES… --target DIR` | Matching, file → rules, **including inside archives and Office macros** | 0 |
 
 Every command takes files or folders (`.yar`, `.yara`, `.rule`, `.rules`) and `--json`.
+
+### Looking inside files
+
+`scan` and `test` also match rules against what files **contain**: zip members (including a
+zip inside a zip), rar members, and the VBA macro source of Office documents. Each hit says
+where it was found:
+
+```console
+$ yardstick scan rules/ --target inbox/
+inbox/invoice.zip: dropper_stage2  (inside zip:invoice.pdf.exe)
+inbox/report.docm: macro_downloader  (inside vba:ThisDocument)
+```
+
+Nothing is extracted to disk: members are read into memory with hard limits (1,000 members,
+64 MB each, 256 MB total, depth 2) and encrypted members are skipped. A rule that fires on a
+file *inside* a clean archive counts as a false positive in `test`. Use `--shallow` to match
+whole files only. Rar needs `pip install 'yardstick-yara[archives]'` plus an `unrar` tool;
+macros need `yardstick-yara[office]` (or `[all]`).
 
 ## Lint checks
 
@@ -89,6 +107,7 @@ src/yardstick/
 ├── lint.py      static checks with stable codes
 ├── evaluate.py  scan corpora · false positives / detections / coverage · per-rule benchmark
 ├── corpus.py    walk sample folders (size-capped, symlinks skipped, nothing executed)
+├── unpack.py    look inside zip / rar / VBA macros, in memory, with limits
 └── cli.py       lint · test · bench · scan
 ```
 
@@ -107,8 +126,8 @@ Tests use a small rule set with deliberate mistakes and synthetic sample folders
 
 ## History
 
-Version 1 (2018) was `yara-finder`, a Flask upload page that matched files against a bundled
-copy of community rules. Version 2 is a rewrite focused on rule quality, and it no longer
+Version 1 (2018) was `yara-finder`, a Flask upload page that matched files (and the insides of
+archives and macros) against a bundled copy of community rules. Version 2 is a rewrite focused on rule quality, and it no longer
 bundles third-party rules (bring your own, under their licenses).
 
 ## License

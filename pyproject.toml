@@ -21,7 +21,10 @@ classifiers = [
 dependencies = ["yara-python>=4.3", "plyara>=2.1"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+office = ["oletools>=0.60"]
+archives = ["rarfile>=4.1"]
+all = ["yardstick-yara[office,archives]"]
+dev = ["yardstick-yara[all]", "pytest>=8", "ruff>=0.5"]
 
 [project.scripts]
 yardstick = "yardstick.cli:main"
@@ -41,3 +44,4 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:oletools.*", "ignore:.*deprecated.*:DeprecationWarning"]

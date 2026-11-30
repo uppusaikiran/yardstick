@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from yardstick import __version__
-from yardstick.evaluate import bench, measure, scan
+from yardstick.evaluate import bench, measure, scan_detailed
 from yardstick.lint import DEFAULT_REQUIRED_META, Level, lint
 from yardstick.ruleset import load
 
@@ -37,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--good", nargs="*", type=Path, default=[], help="known-clean samples")
     tp.add_argument("--bad", nargs="*", type=Path, default=[], help="known-malicious samples")
     tp.add_argument("--max-fp", type=int, default=0, help="allowed false positives (default 0)")
+    tp.add_argument("--shallow", action="store_true", help="don't look inside archives/macros")
 
     bp = sub.add_parser("bench", help="time every rule alone over a corpus")
     rules_arg(bp)
@@ -46,6 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("scan", help="match rules against files or folders")
     rules_arg(sp)
     sp.add_argument("--target", nargs="+", type=Path, required=True)
+    sp.add_argument("--shallow", action="store_true", help="don't look inside archives/macros")
     return p
 
 
@@ -82,7 +84,7 @@ def cmd_test(args: argparse.Namespace) -> int:
     if not args.good and not args.bad:
         print("yardstick: give --good and/or --bad sample folders", file=sys.stderr)
         return 2
-    report = measure(load(args.rules), args.good, args.bad)
+    report = measure(load(args.rules), args.good, args.bad, deep=not args.shallow)
     fps = sum(len(r.false_positives) for r in report.noisy)
     if args.json:
         _out(report.to_dict())
@@ -118,16 +120,17 @@ def cmd_bench(args: argparse.Namespace) -> int:
 def cmd_scan(args: argparse.Namespace) -> int:
     rs = load(args.rules)
     try:
-        hits = scan(rs.compile(), args.target)
+        hits = scan_detailed(rs.compile(), args.target, deep=not args.shallow)
     except ValueError as exc:
         print(f"yardstick: {exc}", file=sys.stderr)
         return 2
     if args.json:
         _out(hits)
     else:
-        for f, names in hits.items():
-            if names:
-                print(f"{f}: {', '.join(names)}")
+        for f, found in hits.items():
+            for m in found:
+                where = "" if m["where"] == "file" else f"  (inside {m['where']})"
+                print(f"{f}: {m['rule']}{where}")
         print(f"{sum(bool(v) for v in hits.values())} of {len(hits)} files matched")
     return 0
 
