@@ -95,7 +95,7 @@ def _vba(path: Path) -> Iterator[tuple[str, bytes]]:
         return
     try:
         parser = VBA_Parser(str(path))
-    except Exception:  # not an Office file oletools understands
+    except Exception:  # noqa: BLE001  not an Office file oletools understands
         return
     try:
         if not parser.detect_vba_macros():
@@ -104,7 +104,7 @@ def _vba(path: Path) -> Iterator[tuple[str, bytes]]:
             if code:
                 text = code if isinstance(code, str) else code.decode("latin-1")
                 yield f"vba:{module}", text.encode("utf-8", "replace")
-    except Exception:
+    except Exception:  # noqa: BLE001  hostile documents can break oletools in many ways
         return
     finally:
         parser.close()

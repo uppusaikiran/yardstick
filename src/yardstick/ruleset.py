@@ -78,7 +78,7 @@ def load(paths: list[Path] | list[str]) -> Ruleset:
             errors[f] = str(exc)
         try:
             parsed = plyara.Plyara().parse_string(f.read_text(encoding="utf-8", errors="replace"))
-        except Exception as exc:  # plyara raises several exception types on bad input
+        except Exception as exc:  # noqa: BLE001  plyara raises many exception types on bad input
             errors.setdefault(f, f"parse error: {exc}")
             continue
         for r in parsed:
