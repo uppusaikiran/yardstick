@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="96" height="96" alt="yardstick logo: a ruler with a tick">
+
 # yardstick
 
 **Measure your YARA rules.** Lint them, test them against known-clean and known-malicious
